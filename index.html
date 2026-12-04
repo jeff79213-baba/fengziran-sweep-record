@@ -104,12 +104,13 @@
     </section>
 
     <section class="card">
-      <button class="btn btn-primary" id="btnShare" onclick="shareToLine()" disabled style="margin-bottom:8px">分享到 LINE</button>
+      <button class="btn btn-primary" id="btnShare" onclick="shareComposite()" disabled style="margin-bottom:8px">分享到 LINE（合成單張圖）</button>
+      <button class="btn btn-secondary" id="btnShareRaw" onclick="shareToLine()" disabled style="margin-bottom:8px">傳原始照片＋文字（LINE 會逐張顯示）</button>
       <button class="btn btn-danger" onclick="resetAll()">重置 / 新記錄</button>
     </section>
   </main>
   <footer>
-    <p class="hint">拍照可連拍多張再一起確認；相簿可一次選多張。<br>分享支援直接傳文字＋照片到 LINE，不支援時會複製文字。</p>
+    <p class="hint">拍照可連拍多張再一起確認；相簿可一次選多張。<br>建議用「合成單張圖」分享：LINE 只會出現一則訊息，點開長圖可看到全部照片與時間記錄。</p>
   </footer>
 </div>
 
@@ -273,7 +274,9 @@ async function renderPhotos() {
 }
 
 function updateShareBtn() {
-  document.getElementById('btnShare').disabled = !(state.startTime && state.endTime);
+  const disabled = !(state.startTime && state.endTime);
+  document.getElementById('btnShare').disabled = disabled;
+  document.getElementById('btnShareRaw').disabled = disabled;
 }
 
 // ========== 核心動作 ==========
@@ -388,6 +391,111 @@ async function finishCamera() {
   pendingPhotos = [];
   closeCamera();
   await renderPhotos();
+}
+
+// ========== 合成單張長圖 ==========
+function loadImage(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); resolve(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('圖片載入失敗')); };
+    im.src = url;
+  });
+}
+
+function buildDateText() {
+  return new Date(state.startTime).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+}
+
+async function buildCompositeBlob() {
+  const photos = await getAllPhotos();
+  const imgs = await Promise.all(photos.map(p => loadImage(p.blob)));
+
+  // 設計稿尺寸（必要時整體等比縮小輸出，避開手機 canvas 高度上限）
+  const W = 1080, PAD = 28, GAP = 12, HEADER_H = 320, MAX_H = 7800;
+  const innerW = W - PAD * 2;
+  const heights = imgs.map(im => Math.round(innerW * im.height / im.width));
+  const photosH = heights.reduce((a, b) => a + b, 0) + (imgs.length ? GAP * (imgs.length - 1) + PAD : 0);
+  const totalH = HEADER_H + photosH + PAD;
+  const scale = totalH > MAX_H ? MAX_H / totalH : 1;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(totalH * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // 標頭（綠底白字）
+  ctx.fillStyle = '#2d7d46';
+  ctx.fillRect(0, 0, W, HEADER_H);
+  ctx.fillStyle = '#ffffff';
+  ctx.textBaseline = 'top';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillText('風自然掃房記錄', PAD, 30);
+  ctx.font = '28px sans-serif';
+  const name = localStorage.getItem(NAME_KEY) || '（未填寫）';
+  const lines = [
+    `掃房人員：${name}`,
+    `日期：${buildDateText()}`,
+    `開始 ${fmtTime(state.startTime)}　結束 ${fmtTime(state.endTime)}`,
+    `耗時：${fmtDuration(state.startTime, state.endTime)}　照片：${imgs.length} 張`
+  ];
+  lines.forEach((t, i) => ctx.fillText(t, PAD, 100 + i * 50));
+
+  // 照片（保持原比例垂直排列，白底）
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, HEADER_H, W, totalH - HEADER_H);
+  let y = HEADER_H + PAD;
+  imgs.forEach((im, i) => {
+    ctx.drawImage(im, PAD, y, innerW, heights[i]);
+    y += heights[i] + GAP;
+  });
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(b => b ? resolve(b) : reject(new Error('圖片產生失敗')), 'image/jpeg', 0.85);
+  });
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function shareComposite() {
+  if (!state.startTime || !state.endTime) return;
+  const btn = document.getElementById('btnShare');
+  btn.disabled = true;
+  btn.textContent = '產生合成圖中…';
+  let blob = null;
+  try {
+    blob = await buildCompositeBlob();
+    const file = new File([blob], '掃房記錄.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] }); // 不附文字，資訊全在圖上，LINE 只會有一則訊息
+    } else {
+      downloadBlob(blob, '掃房記錄.jpg');
+      alert('此瀏覽器不支援直接分享圖片，已改為下載合成圖。\n請到 LINE 聊天室按「＋→照片」，選取剛下載的圖片傳送即可。');
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      // 使用者取消分享，不處理
+    } else if (blob) {
+      downloadBlob(blob, '掃房記錄.jpg');
+      alert('直接分享被瀏覽器擋下，已改為下載合成圖。\n請到 LINE 聊天室按「＋→照片」，選取剛下載的圖片傳送即可。');
+    } else {
+      alert('合成圖產生失敗：' + e.message + '\n可改用「傳原始照片＋文字」。');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '分享到 LINE（合成單張圖）';
+  }
 }
 
 // ========== 分享 ==========
