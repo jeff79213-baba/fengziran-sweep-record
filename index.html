@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>風自然掃房時間記錄</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:#f5f5f5;min-height:100vh;display:flex;flex-direction:column}
+  .app{max-width:480px;margin:0 auto;width:100%;background:#fff;min-height:100vh;display:flex;flex-direction:column;box-shadow:0 0 20px rgba(0,0,0,.05)}
+  header{background:#2d7d46;color:#fff;padding:16px 20px;text-align:center;font-size:1.1rem;font-weight:600}
+  main{flex:1;padding:20px;overflow-y:auto}
+  .card{background:#fafafa;border:1px solid #eee;border-radius:12px;padding:16px;margin-bottom:16px}
+  .time-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #eee}
+  .time-row:last-child{border-bottom:none}
+  .time-label{color:#666;font-size:.9rem}
+  .time-value{font-size:1.1rem;font-weight:600;color:#333;font-variant-numeric:tabular-nums}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border:none;border-radius:8px;font-size:.95rem;font-weight:600;cursor:pointer;transition:.15s;touch-action:manipulation}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:#2d7d46;color:#fff;width:100%}
+  .btn-primary:disabled{background:#9cc8a8;cursor:not-allowed}
+  .btn-secondary{background:#fff;color:#2d7d46;border:1px solid #2d7d46;width:100%}
+  .btn-danger{background:#fff;color:#d32f2f;border:1px solid #d32f2f;width:100%}
+  .btn-group{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+  .photo-section{margin-top:8px}
+  .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,80px);gap:8px;margin-top:8px}
+  .photo-item{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#f0f0f0;border:1px solid #eee}
+  .photo-item img{width:100%;height:100%;object-fit:cover}
+  .photo-item .del{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:none;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;cursor:pointer}
+  .add-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;aspect-ratio:1;background:#f8f8f8;border:2px dashed #ccc;border-radius:8px;color:#999;font-size:.8rem;cursor:pointer}
+  .add-photo svg{width:28px;height:28px;margin-bottom:4px}
+  .duration{background:#e8f5e9;border:1px solid #c8e6c9;border-radius:8px;padding:12px;text-align:center;margin-top:12px}
+  .duration .label{color:#2e7d32;font-size:.85rem}
+  .duration .value{color:#1b5e20;font-size:1.5rem;font-weight:700;margin-top:4px}
+  .empty-state{text-align:center;color:#999;padding:20px;font-size:.9rem}
+  footer{padding:16px 20px;border-top:1px solid #eee;background:#fafafa}
+  .hint{font-size:.75rem;color:#999;text-align:center;line-height:1.5}
+  @media (max-width:400px){.photo-grid{grid-template-columns:repeat(auto-fill,70px)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>風自然掃房時間記錄</header>
+  <main>
+    <section class="card" id="timeCard">
+      <div class="time-row">
+        <span class="time-label">開始時間</span>
+        <span class="time-value" id="startTime">──:──</span>
+      </div>
+      <div class="time-row">
+        <span class="time-label">結束時間</span>
+        <span class="time-value" id="endTime">──:──</span>
+      </div>
+      <div class="time-row" style="border-bottom:none">
+        <span class="time-label">耗時</span>
+        <span class="time-value" id="duration">── 分</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="btnStart" onclick="startCleaning()">開始掃房</button>
+        <button class="btn btn-secondary" id="btnEnd" onclick="endCleaning()" disabled>結束掃房</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:#666;font-size:.9rem">掃房照片</span>
+        <span id="photoCount" style="color:#999;font-size:.8rem">0 張</span>
+      </div>
+      <div class="photo-section">
+        <div class="photo-grid" id="photoGrid"></div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" capture="environment" multiple style="display:none" onchange="handleFiles(this.files)">
+      <button class="btn btn-primary" style="margin-top:12px;width:100%" onclick="document.getElementById('fileInput').click()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="12" r="4"/></svg>
+        新增照片
+      </button>
+    </section>
+
+    <section class="card">
+      <button class="btn btn-primary" id="btnShare" onclick="shareToLine()" disabled style="margin-bottom:8px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
+        分享到 LINE
+      </button>
+      <button class="btn btn-danger" onclick="resetAll()">重置 / 新記錄</button>
+    </section>
+  </main>
+  <footer>
+    <p class="hint">提示：長按分享按鈕若無反應，請改用「複製文字」後手動到 LINE 貼上並附圖</p>
+  </footer>
+</div>
+
+<script>
+// ========== 微型 IndexedDB Wrapper (約 1KB) ==========
+const DB_NAME = 'CleanRecordDB';
+const STORE_NAME = 'photos';
+let dbPromise = null;
+
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+async function addPhoto(blob) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).add({ blob, createdAt: Date.now() });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getAllPhotos() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function clearPhotos() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function deletePhoto(id) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ========== 狀態管理 ==========
+const STATE_KEY = 'cleanRecord_state';
+let state = {
+  startTime: null,   // ISO string
+  endTime: null,     // ISO string
+};
+
+function loadState() {
+  try {
+    const s = localStorage.getItem(STATE_KEY);
+    if (s) state = JSON.parse(s);
+  } catch {}
+  renderTimeUI();
+  renderPhotos();
+  updateShareBtn();
+}
+
+function saveState() {
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+// ========== UI 渲染 ==========
+function fmtTime(iso) {
+  if (!iso) return '──:──';
+  const d = new Date(iso);
+  return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function fmtDuration(start, end) {
+  if (!start || !end) return '── 分';
+  const diff = new Date(end) - new Date(start);
+  const mins = Math.floor(diff / 60000);
+  const hours = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (hours > 0) return `${hours} 小時 ${m} 分`;
+  return `${m} 分`;
+}
+
+function renderTimeUI() {
+  document.getElementById('startTime').textContent = fmtTime(state.startTime);
+  document.getElementById('endTime').textContent = fmtTime(state.endTime);
+  document.getElementById('duration').textContent = fmtDuration(state.startTime, state.endTime);
+
+  const hasStart = !!state.startTime;
+  const hasEnd = !!state.endTime;
+  document.getElementById('btnStart').disabled = hasStart;
+  document.getElementById('btnEnd').disabled = !hasStart || hasEnd;
+}
+
+async function renderPhotos() {
+  const grid = document.getElementById('photoGrid');
+  const countEl = document.getElementById('photoCount');
+  const photos = await getAllPhotos();
+
+  countEl.textContent = `${photos.length} 張`;
+
+  if (photos.length === 0) {
+    grid.innerHTML = '<div class="empty-state">尚無照片，點擊「新增照片」拍照或從相簿選取</div>';
+    return;
+  }
+
+  grid.innerHTML = photos.map(p => `
+    <div class="photo-item" data-id="${p.id}">
+      <img src="${URL.createObjectURL(p.blob)}" alt="掃房照片">
+      <button class="del" onclick="deletePhotoHandler(${p.id})" aria-label="刪除">×</button>
+    </div>
+  `).join('') + `
+    <div class="add-photo" onclick="document.getElementById('fileInput').click()" role="button" tabindex="0" aria-label="新增照片">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      新增
+    </div>
+  `;
+}
+
+function updateShareBtn() {
+  const btn = document.getElementById('btnShare');
+  const hasData = state.startTime && state.endTime;
+  btn.disabled = !hasData;
+}
+
+// ========== 核心動作 ==========
+function startCleaning() {
+  state.startTime = new Date().toISOString();
+  state.endTime = null;
+  saveState();
+  renderTimeUI();
+  updateShareBtn();
+}
+
+function endCleaning() {
+  state.endTime = new Date().toISOString();
+  saveState();
+  renderTimeUI();
+  updateShareBtn();
+}
+
+async function handleFiles(files) {
+  if (!files.length) return;
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    await addPhoto(file);
+  }
+  document.getElementById('fileInput').value = '';
+  await renderPhotos();
+  updateShareBtn();
+}
+
+async function deletePhotoHandler(id) {
+  await deletePhoto(id);
+  await renderPhotos();
+}
+
+function buildShareText() {
+  const start = fmtTime(state.startTime);
+  const end = fmtTime(state.endTime);
+  const dur = fmtDuration(state.startTime, state.endTime);
+  const date = new Date(state.startTime).toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'short' });
+  return `🧹 風自然掃房記錄\n📅 ${date}\n⏰ 開始：${start}\n⏰ 結束：${end}\n⏱ 耗時：${dur}`;
+}
+
+async function shareToLine() {
+  if (!state.startTime || !state.endTime) return;
+
+  const text = buildShareText();
+  const photos = await getAllPhotos();
+
+  // 嘗試 Web Share API Level 2 (檔案分享)
+  if (navigator.canShare && navigator.canShare({ files: photos.map(p => new File([p.blob], `photo_${p.id}.jpg`, { type: p.blob.type })) })) {
+    try {
+      const files = photos.map(p => new File([p.blob], `photo_${p.id}.jpg`, { type: p.blob.type }));
+      await navigator.share({ title: '掃房記錄', text, files });
+      return;
+    } catch (e) {
+      if (e.name !== 'AbortError') console.warn('Web Share 失敗，回退方案', e);
+    }
+  }
+
+  // 回退：複製文字 + 提示
+  try {
+    await navigator.clipboard.writeText(text);
+    alert('✅ 文字已複製到剪貼簿\n請到 LINE 貼上，並手動附上照片');
+  } catch {
+    // 最後手段：prompt 讓使用者手動複製
+    prompt('請複製以下文字到 LINE：', text);
+  }
+}
+
+function resetAll() {
+  if (!confirm('確定要重置嗎？這會清除目前的時間記錄與所有照片。')) return;
+  state = { startTime: null, endTime: null };
+  localStorage.removeItem(STATE_KEY);
+  clearPhotos().then(() => {
+    renderTimeUI();
+    renderPhotos();
+    updateShareBtn();
+  });
+}
+
+// ========== 初始化 ==========
+loadState();
+
+// 開啟時若有進行中的記錄，提示使用者
+if (state.startTime && !state.endTime) {
+  setTimeout(() => {
+    const diff = Math.floor((Date.now() - new Date(state.startTime)) / 60000);
+    if (diff > 0) alert(`⚠️ 偵測到進行中的掃房記錄（已 ${diff} 分鐘），請記得點「結束掃房」`);
+  }, 500);
+}
+</script>
+</body>
+</html>
