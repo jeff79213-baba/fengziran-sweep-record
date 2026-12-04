@@ -11,6 +11,13 @@
   header{background:#2d7d46;color:#fff;padding:16px 20px;text-align:center;font-size:1.1rem;font-weight:600}
   main{flex:1;padding:20px;overflow-y:auto}
   .card{background:#fafafa;border:1px solid #eee;border-radius:12px;padding:16px;margin-bottom:16px}
+  .field{margin-bottom:12px}
+  .field:last-child{margin-bottom:0}
+  .field label{display:block;color:#666;font-size:.85rem;margin-bottom:6px}
+  .field input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:1rem;background:#fff}
+  .field input:focus{outline:none;border-color:#2d7d46}
+  .field .saved-mark{color:#2d7d46;font-size:.75rem;margin-top:4px;display:none}
+  .field .saved-mark.show{display:block}
   .time-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #eee}
   .time-row:last-child{border-bottom:none}
   .time-label{color:#666;font-size:.9rem}
@@ -22,26 +29,47 @@
   .btn-secondary{background:#fff;color:#2d7d46;border:1px solid #2d7d46;width:100%}
   .btn-danger{background:#fff;color:#d32f2f;border:1px solid #d32f2f;width:100%}
   .btn-group{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
-  .photo-section{margin-top:8px}
   .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,80px);gap:8px;margin-top:8px}
   .photo-item{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#f0f0f0;border:1px solid #eee}
   .photo-item img{width:100%;height:100%;object-fit:cover}
   .photo-item .del{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:none;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;cursor:pointer}
-  .add-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;aspect-ratio:1;background:#f8f8f8;border:2px dashed #ccc;border-radius:8px;color:#999;font-size:.8rem;cursor:pointer}
-  .add-photo svg{width:28px;height:28px;margin-bottom:4px}
-  .duration{background:#e8f5e9;border:1px solid #c8e6c9;border-radius:8px;padding:12px;text-align:center;margin-top:12px}
-  .duration .label{color:#2e7d32;font-size:.85rem}
-  .duration .value{color:#1b5e20;font-size:1.5rem;font-weight:700;margin-top:4px}
   .empty-state{text-align:center;color:#999;padding:20px;font-size:.9rem}
   footer{padding:16px 20px;border-top:1px solid #eee;background:#fafafa}
   .hint{font-size:.75rem;color:#999;text-align:center;line-height:1.5}
   @media (max-width:400px){.photo-grid{grid-template-columns:repeat(auto-fill,70px)}}
+
+  /* 相機全螢幕覆蓋層 */
+  .camera-overlay{position:fixed;inset:0;background:#000;z-index:1000;display:none;flex-direction:column}
+  .camera-overlay.show{display:flex}
+  .camera-top{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;color:#fff;background:#111}
+  .camera-top .title{font-size:1rem;font-weight:600}
+  .camera-close{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:50%;width:36px;height:36px;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .camera-video-wrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
+  .camera-video-wrap video{max-width:100%;max-height:100%}
+  .camera-bottom{padding:12px 16px calc(20px + env(safe-area-inset-bottom));background:#111}
+  .pending-strip{display:flex;gap:8px;overflow-x:auto;padding:6px 0;min-height:72px;align-items:center}
+  .pending-strip .empty{color:#777;font-size:.8rem}
+  .pending-item{position:relative;flex:0 0 60px;height:60px;border-radius:6px;overflow:hidden;border:1px solid #333}
+  .pending-item img{width:100%;height:100%;object-fit:cover;display:block}
+  .pending-item button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;border:none;font-size:12px;line-height:1;display:flex;align-items:center;justify-content:center}
+  .shutter-row{display:flex;justify-content:center;align-items:center;margin:10px 0}
+  .shutter{width:68px;height:68px;border-radius:50%;background:#fff;border:5px solid #999;cursor:pointer;transition:.1s}
+  .shutter:active{transform:scale(.93);border-color:#2d7d46}
+  .camera-finish{width:100%}
 </style>
 </head>
 <body>
 <div class="app">
   <header>風自然掃房時間記錄</header>
   <main>
+    <section class="card">
+      <div class="field">
+        <label for="userName">掃房人員姓名（會記住，下次自動帶入）</label>
+        <input type="text" id="userName" placeholder="請輸入您的姓名" maxlength="20">
+        <div class="saved-mark" id="nameSaved">姓名已儲存</div>
+      </div>
+    </section>
+
     <section class="card" id="timeCard">
       <div class="time-row">
         <span class="time-label">開始時間</span>
@@ -66,31 +94,45 @@
         <span style="color:#666;font-size:.9rem">掃房照片</span>
         <span id="photoCount" style="color:#999;font-size:.8rem">0 張</span>
       </div>
-      <div class="photo-section">
-        <div class="photo-grid" id="photoGrid"></div>
+      <div class="photo-grid" id="photoGrid"></div>
+      <div class="btn-group" style="margin-top:12px">
+        <button class="btn btn-primary" onclick="openCamera()">拍照（可連拍）</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('galleryInput').click()">從相簿選取</button>
       </div>
-      <input type="file" id="fileInput" accept="image/*" capture="environment" multiple style="display:none" onchange="handleFiles(this.files)">
-      <button class="btn btn-primary" style="margin-top:12px;width:100%" onclick="document.getElementById('fileInput').click()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="12" r="4"/></svg>
-        新增照片
-      </button>
+      <input type="file" id="galleryInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)">
+      <input type="file" id="fallbackCapture" accept="image/*" capture="environment" style="display:none" onchange="handleFiles(this.files)">
     </section>
 
     <section class="card">
-      <button class="btn btn-primary" id="btnShare" onclick="shareToLine()" disabled style="margin-bottom:8px">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
-        分享到 LINE
-      </button>
+      <button class="btn btn-primary" id="btnShare" onclick="shareToLine()" disabled style="margin-bottom:8px">分享到 LINE</button>
       <button class="btn btn-danger" onclick="resetAll()">重置 / 新記錄</button>
     </section>
   </main>
   <footer>
-    <p class="hint">提示：長按分享按鈕若無反應，請改用「複製文字」後手動到 LINE 貼上並附圖</p>
+    <p class="hint">拍照可連拍多張再一起確認；相簿可一次選多張。<br>分享支援直接傳文字＋照片到 LINE，不支援時會複製文字。</p>
   </footer>
 </div>
 
+<!-- 相機覆蓋層 -->
+<div class="camera-overlay" id="cameraOverlay">
+  <div class="camera-top">
+    <span class="title">拍照（可連拍）</span>
+    <button class="camera-close" onclick="closeCamera()" aria-label="關閉">✕</button>
+  </div>
+  <div class="camera-video-wrap">
+    <video id="cameraVideo" autoplay playsinline muted></video>
+  </div>
+  <div class="camera-bottom">
+    <div class="pending-strip" id="pendingStrip"></div>
+    <div class="shutter-row">
+      <button class="shutter" onclick="capturePhoto()" aria-label="拍照"></button>
+    </div>
+    <button class="btn btn-primary camera-finish" id="finishBtn" onclick="finishCamera()" disabled>完成（0 張）</button>
+  </div>
+</div>
+
 <script>
-// ========== 微型 IndexedDB Wrapper (約 1KB) ==========
+// ========== 微型 IndexedDB Wrapper ==========
 const DB_NAME = 'CleanRecordDB';
 const STORE_NAME = 'photos';
 let dbPromise = null;
@@ -153,16 +195,15 @@ async function deletePhoto(id) {
 
 // ========== 狀態管理 ==========
 const STATE_KEY = 'cleanRecord_state';
-let state = {
-  startTime: null,   // ISO string
-  endTime: null,     // ISO string
-};
+const NAME_KEY = 'cleanRecord_userName';
+let state = { startTime: null, endTime: null };
 
 function loadState() {
   try {
     const s = localStorage.getItem(STATE_KEY);
     if (s) state = JSON.parse(s);
   } catch {}
+  document.getElementById('userName').value = localStorage.getItem(NAME_KEY) || '';
   renderTimeUI();
   renderPhotos();
   updateShareBtn();
@@ -170,6 +211,20 @@ function loadState() {
 
 function saveState() {
   localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+// ========== 姓名 ==========
+function onNameInput() {
+  const name = document.getElementById('userName').value.trim();
+  localStorage.setItem(NAME_KEY, name);
+  const mark = document.getElementById('nameSaved');
+  if (name) {
+    mark.classList.add('show');
+    clearTimeout(onNameInput._t);
+    onNameInput._t = setTimeout(() => mark.classList.remove('show'), 1500);
+  } else {
+    mark.classList.remove('show');
+  }
 }
 
 // ========== UI 渲染 ==========
@@ -181,8 +236,7 @@ function fmtTime(iso) {
 
 function fmtDuration(start, end) {
   if (!start || !end) return '── 分';
-  const diff = new Date(end) - new Date(start);
-  const mins = Math.floor(diff / 60000);
+  const mins = Math.floor((new Date(end) - new Date(start)) / 60000);
   const hours = Math.floor(mins / 60);
   const m = mins % 60;
   if (hours > 0) return `${hours} 小時 ${m} 分`;
@@ -193,7 +247,6 @@ function renderTimeUI() {
   document.getElementById('startTime').textContent = fmtTime(state.startTime);
   document.getElementById('endTime').textContent = fmtTime(state.endTime);
   document.getElementById('duration').textContent = fmtDuration(state.startTime, state.endTime);
-
   const hasStart = !!state.startTime;
   const hasEnd = !!state.endTime;
   document.getElementById('btnStart').disabled = hasStart;
@@ -204,11 +257,10 @@ async function renderPhotos() {
   const grid = document.getElementById('photoGrid');
   const countEl = document.getElementById('photoCount');
   const photos = await getAllPhotos();
-
   countEl.textContent = `${photos.length} 張`;
 
   if (photos.length === 0) {
-    grid.innerHTML = '<div class="empty-state">尚無照片，點擊「新增照片」拍照或從相簿選取</div>';
+    grid.innerHTML = '<div class="empty-state">尚無照片，可連拍或從相簿一次選取多張</div>';
     return;
   }
 
@@ -217,18 +269,11 @@ async function renderPhotos() {
       <img src="${URL.createObjectURL(p.blob)}" alt="掃房照片">
       <button class="del" onclick="deletePhotoHandler(${p.id})" aria-label="刪除">×</button>
     </div>
-  `).join('') + `
-    <div class="add-photo" onclick="document.getElementById('fileInput').click()" role="button" tabindex="0" aria-label="新增照片">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-      新增
-    </div>
-  `;
+  `).join('');
 }
 
 function updateShareBtn() {
-  const btn = document.getElementById('btnShare');
-  const hasData = state.startTime && state.endTime;
-  btn.disabled = !hasData;
+  document.getElementById('btnShare').disabled = !(state.startTime && state.endTime);
 }
 
 // ========== 核心動作 ==========
@@ -248,14 +293,14 @@ function endCleaning() {
 }
 
 async function handleFiles(files) {
-  if (!files.length) return;
+  if (!files || !files.length) return;
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue;
     await addPhoto(file);
   }
-  document.getElementById('fileInput').value = '';
+  document.getElementById('galleryInput').value = '';
+  document.getElementById('fallbackCapture').value = '';
   await renderPhotos();
-  updateShareBtn();
 }
 
 async function deletePhotoHandler(id) {
@@ -263,43 +308,145 @@ async function deletePhotoHandler(id) {
   await renderPhotos();
 }
 
-function buildShareText() {
+// ========== 相機（連拍模式） ==========
+let cameraStream = null;
+let pendingPhotos = [];
+
+async function openCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    // 環境不支援（如非 HTTPS），退回系統相機
+    document.getElementById('fallbackCapture').click();
+    return;
+  }
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    const video = document.getElementById('cameraVideo');
+    video.srcObject = cameraStream;
+    pendingPhotos = [];
+    renderPending();
+    document.getElementById('cameraOverlay').classList.add('show');
+    await video.play().catch(() => {});
+  } catch (e) {
+    alert('無法開啟相機（權限被拒或不支援）\n改用系統相機拍攝');
+    document.getElementById('fallbackCapture').click();
+  }
+}
+
+function closeCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+  }
+  document.getElementById('cameraVideo').srcObject = null;
+  document.getElementById('cameraOverlay').classList.remove('show');
+}
+
+function capturePhoto() {
+  const video = document.getElementById('cameraVideo');
+  if (!video.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  canvas.toBlob(blob => {
+    if (blob) {
+      pendingPhotos.push(blob);
+      renderPending();
+    }
+  }, 'image/jpeg', 0.9);
+}
+
+function removePending(i) {
+  pendingPhotos.splice(i, 1);
+  renderPending();
+}
+
+function renderPending() {
+  const strip = document.getElementById('pendingStrip');
+  if (pendingPhotos.length === 0) {
+    strip.innerHTML = '<span class="empty">已拍照片會顯示在這裡，拍完按「完成」一次存入</span>';
+  } else {
+    strip.innerHTML = pendingPhotos.map((b, i) => `
+      <div class="pending-item">
+        <img src="${URL.createObjectURL(b)}" alt="待確認照片">
+        <button onclick="removePending(${i})" aria-label="移除">×</button>
+      </div>
+    `).join('');
+  }
+  const btn = document.getElementById('finishBtn');
+  btn.textContent = `完成（${pendingPhotos.length} 張）`;
+  btn.disabled = pendingPhotos.length === 0;
+}
+
+async function finishCamera() {
+  for (const blob of pendingPhotos) {
+    await addPhoto(blob);
+  }
+  pendingPhotos = [];
+  closeCamera();
+  await renderPhotos();
+}
+
+// ========== 分享 ==========
+function buildShareText(photoCount) {
+  const name = localStorage.getItem(NAME_KEY) || '（未填寫）';
   const start = fmtTime(state.startTime);
   const end = fmtTime(state.endTime);
   const dur = fmtDuration(state.startTime, state.endTime);
-  const date = new Date(state.startTime).toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'short' });
-  return `🧹 風自然掃房記錄\n📅 ${date}\n⏰ 開始：${start}\n⏰ 結束：${end}\n⏱ 耗時：${dur}`;
+  const date = new Date(state.startTime).toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+  return [
+    '風自然掃房記錄',
+    `掃房人員：${name}`,
+    `日期：${date}`,
+    `開始時間：${start}`,
+    `結束時間：${end}`,
+    `耗時：${dur}`,
+    `照片：${photoCount} 張`
+  ].join('\n');
 }
 
 async function shareToLine() {
   if (!state.startTime || !state.endTime) return;
 
-  const text = buildShareText();
   const photos = await getAllPhotos();
+  const text = buildShareText(photos.length);
+  const files = photos.map(p => new File([p.blob], `photo_${p.id}.jpg`, { type: p.blob.type || 'image/jpeg' }));
 
-  // 嘗試 Web Share API Level 2 (檔案分享)
-  if (navigator.canShare && navigator.canShare({ files: photos.map(p => new File([p.blob], `photo_${p.id}.jpg`, { type: p.blob.type })) })) {
+  // Web Share API Level 2：文字＋照片一次分享（可直選 LINE）
+  if (navigator.canShare && files.length && navigator.canShare({ files })) {
     try {
-      const files = photos.map(p => new File([p.blob], `photo_${p.id}.jpg`, { type: p.blob.type }));
       await navigator.share({ title: '掃房記錄', text, files });
       return;
     } catch (e) {
-      if (e.name !== 'AbortError') console.warn('Web Share 失敗，回退方案', e);
+      if (e.name === 'AbortError') return; // 使用者取消
+      console.warn('檔案分享失敗，改試純文字', e);
     }
   }
 
-  // 回退：複製文字 + 提示
+  // 純文字分享（iOS Safari 可直選 LINE）
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: '掃房記錄', text });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  // 最後回退：複製文字
   try {
     await navigator.clipboard.writeText(text);
-    alert('✅ 文字已複製到剪貼簿\n請到 LINE 貼上，並手動附上照片');
+    alert('文字已複製到剪貼簿，請到 LINE 貼上並附上照片');
   } catch {
-    // 最後手段：prompt 讓使用者手動複製
     prompt('請複製以下文字到 LINE：', text);
   }
 }
 
 function resetAll() {
-  if (!confirm('確定要重置嗎？這會清除目前的時間記錄與所有照片。')) return;
+  if (!confirm('確定要重置嗎？這會清除目前的時間記錄與所有照片（姓名會保留）。')) return;
   state = { startTime: null, endTime: null };
   localStorage.removeItem(STATE_KEY);
   clearPhotos().then(() => {
@@ -310,13 +457,14 @@ function resetAll() {
 }
 
 // ========== 初始化 ==========
+document.getElementById('userName').addEventListener('input', onNameInput);
+document.getElementById('userName').addEventListener('blur', onNameInput);
 loadState();
 
-// 開啟時若有進行中的記錄，提示使用者
 if (state.startTime && !state.endTime) {
   setTimeout(() => {
     const diff = Math.floor((Date.now() - new Date(state.startTime)) / 60000);
-    if (diff > 0) alert(`⚠️ 偵測到進行中的掃房記錄（已 ${diff} 分鐘），請記得點「結束掃房」`);
+    if (diff > 0) alert(`偵測到進行中的掃房記錄（已 ${diff} 分鐘），請記得點「結束掃房」`);
   }, 500);
 }
 </script>
